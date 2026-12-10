@@ -43,4 +43,4 @@ class ComparisonService:
             ProductSummary.from_reviews(product, self._reviews.for_product(product.id))
             for product in self._catalog.products(category)
         ]
-        return sorted(rows, key=lambda row: (row.count, row.average or 0), reverse=True)
+        return sorted(rows, key=ProductSummary.rating_key, reverse=True)

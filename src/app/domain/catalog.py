@@ -27,6 +27,9 @@ class ProductSummary:
     count: int
     average: float | None
 
+    def rating_key(self) -> tuple[int, float]:
+        return self.count, self.average or 0
+
     @classmethod
     def from_reviews(cls, product: Product, reviews: list[Review]) -> Self:
         count = len(reviews)
