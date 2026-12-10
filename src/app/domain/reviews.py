@@ -22,6 +22,9 @@ class NumberScale:
             raise DomainError(f"Введите целое число от {self.low} до {self.high}")
 
 
+REVIEW_SCORE = NumberScale(1, 10)
+
+
 class YesNo:
     def check(self, value: object) -> None:
         if not isinstance(value, bool):
@@ -59,8 +62,10 @@ class Review:
     photo_url: str | None = None
 
     def __post_init__(self) -> None:
-        if type(self.score) is not int or not 1 <= self.score <= 10:
-            raise DomainError("Общая оценка должна быть целым числом от 1 до 10")
+        if type(self.score) is not int or not REVIEW_SCORE.low <= self.score <= REVIEW_SCORE.high:
+            raise DomainError(
+                f"Общая оценка должна быть целым числом от {REVIEW_SCORE.low} до {REVIEW_SCORE.high}"
+            )
         if self.price < 0:
             raise DomainError("Цена не может быть отрицательной")
         if not self.taste.strip():
