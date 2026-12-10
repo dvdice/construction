@@ -17,8 +17,11 @@ class NumberScale:
         if self.low > self.high:
             raise DomainError("Нижняя граница выше верхней")
 
+    def accepts(self, value: object) -> bool:
+        return type(value) is int and self.low <= value <= self.high
+
     def check(self, value: object) -> None:
-        if type(value) is not int or not self.low <= value <= self.high:
+        if not self.accepts(value):
             raise DomainError(f"Введите целое число от {self.low} до {self.high}")
 
 
@@ -62,9 +65,10 @@ class Review:
     photo_url: str | None = None
 
     def __post_init__(self) -> None:
-        if type(self.score) is not int or not REVIEW_SCORE.low <= self.score <= REVIEW_SCORE.high:
+        if not REVIEW_SCORE.accepts(self.score):
             raise DomainError(
-                f"Общая оценка должна быть целым числом от {REVIEW_SCORE.low} до {REVIEW_SCORE.high}"
+                f"Общая оценка должна быть целым числом "
+                f"от {REVIEW_SCORE.low} до {REVIEW_SCORE.high}"
             )
         if self.price < 0:
             raise DomainError("Цена не может быть отрицательной")
