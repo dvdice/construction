@@ -7,7 +7,7 @@ from app.domain.reviews import Criterion, Product, Review
 class ReviewBuilder:
     def __init__(self, product: Product, criteria: Iterable[Criterion]) -> None:
         self.product = product
-        self._criteria = {c.name: c for c in criteria if c.category in (None, product.category)}
+        self._criteria = {c.name: c for c in criteria if c.applies_to(product.category)}
         self._answers: dict[str, int | bool] = {}
 
     def answer(self, name: str, value: int | bool) -> None:

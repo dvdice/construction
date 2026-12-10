@@ -41,6 +41,9 @@ class Criterion:
     required: bool
     rule: AnswerRule
 
+    def applies_to(self, category: str) -> bool:
+        return self.category is None or self.category == category
+
     def check(self, value: object) -> None:
         try:
             self.rule.check(value)
