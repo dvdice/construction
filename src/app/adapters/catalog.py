@@ -6,9 +6,21 @@ from app.domain.reviews import Criterion, Product, Review
 
 
 class MemoryCatalog:
-    def __init__(self, products: Iterable[Product], criteria: Iterable[Criterion]) -> None:
+    def __init__(
+        self,
+        products: Iterable[Product],
+        criteria: Iterable[Criterion],
+        *,
+        categories: Iterable[str] = (),
+    ) -> None:
         self._products = {product.id: product for product in products}
         self._criteria = tuple(criteria)
+        self._categories = tuple(
+            dict.fromkeys((*categories, *(p.category for p in self._products.values())))
+        )
+
+    def categories(self) -> tuple[str, ...]:
+        return self._categories
 
     def product(self, product_id: int) -> Product:
         try:
