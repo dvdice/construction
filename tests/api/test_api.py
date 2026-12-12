@@ -1,6 +1,11 @@
 """Интеграционные тесты HTTP-слоя на временной базе."""
 
+import pytest
 from fastapi.testclient import TestClient
+
+from app.db.repository import SqlReviews
+from app.domain.errors import DomainError
+from app.domain.reviews import Review
 
 
 def test_health(client: TestClient) -> None:
@@ -96,3 +101,30 @@ def test_partial_or_reversed_scale_is_rejected(client: TestClient) -> None:
         client.post("/criteria", json={"name": "Крепость", "low": 8, "high": 2}).status_code == 422
     )
     assert client.get("/criteria").json()["items"] == []
+
+
+def test_request_rolls_back_after_flush(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    category_id, product_id = _coffee(client)
+    assert client.post("/criteria", json={"name": "Куплю снова"}).status_code == 201
+    add = SqlReviews.add
+
+    def fail_after_flush(store: SqlReviews, review: Review) -> None:
+        add(store, review)
+        raise DomainError("Отзыв не сохранился")
+
+    monkeypatch.setattr(SqlReviews, "add", fail_after_flush)
+    path = f"/products/{product_id}/reviews"
+    response = client.post(
+        path,
+        json={
+            "category_id": category_id,
+            "price": 350,
+            "taste": "цитрус",
+            "score": 8,
+            "answers": {"Куплю снова": True},
+        },
+    )
+    assert response.status_code == 422
+    assert client.get(path).json()["total"] == 0
