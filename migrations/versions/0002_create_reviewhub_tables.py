@@ -33,7 +33,8 @@ def upgrade() -> None:
         sa.Column("low", sa.BigInteger(), nullable=True),
         sa.Column("high", sa.BigInteger(), nullable=True),
         sa.CheckConstraint(
-            "(low IS NULL AND high IS NULL) OR (low IS NOT NULL AND high IS NOT NULL AND low <= high)",
+            "(low IS NULL AND high IS NULL) OR "
+            "(low IS NOT NULL AND high IS NOT NULL AND low <= high)",
             name=op.f("ck_criteria_bounds"),
         ),
         sa.ForeignKeyConstraint(

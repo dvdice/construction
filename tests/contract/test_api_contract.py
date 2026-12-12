@@ -14,7 +14,7 @@ from schemathesis.specs.openapi.schemas import OpenApiSchema
 # - allow_header_conformance: Starlette на неподдерживаемый метод отвечает 405, но в заголовке
 #   Allow перечисляет методы только одного маршрута (особенность маршрутизатора);
 # - positive_data_acceptance: API вправе ответить 422 на данные, корректные по схеме, если они
-#   нарушают бизнес-правило (например, бронь вне рабочего времени). В JSON Schema такое не выразить.
+#   нарушают правило каталога, например в отзыве нет обязательного критерия из базы.
 EXCLUDED_CHECKS = [allow_header_conformance, positive_data_acceptance]
 
 

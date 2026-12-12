@@ -6,8 +6,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.repository import SqlNoteRepository
-from app.services.notes import NoteService
+from app.db.repository import SqlCatalog, SqlReviews
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -17,11 +16,16 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
-SessionDep = Annotated[Session, Depends(get_session)]
+SessionDep = Annotated[Session, Depends(get_session, scope="function")]
 
 
-def get_note_service(session: SessionDep) -> NoteService:
-    return NoteService(SqlNoteRepository(session))
+def get_catalog(session: SessionDep) -> SqlCatalog:
+    return SqlCatalog(session)
 
 
-NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
+def get_reviews(session: SessionDep) -> SqlReviews:
+    return SqlReviews(session)
+
+
+CatalogDep = Annotated[SqlCatalog, Depends(get_catalog)]
+ReviewsDep = Annotated[SqlReviews, Depends(get_reviews)]
