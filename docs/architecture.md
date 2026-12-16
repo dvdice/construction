@@ -1,154 +1,141 @@
 # Архитектура ReviewHub
 
-Диаграммы описывают существующий ReviewHub, взятый как основа курсового проекта. Целевые изменения, которых в исходнике ещё нет, указаны отдельно.
-
 ## Контекст системы (C4, уровень 1)
 
 ```mermaid
 C4Context
-    title ReviewHub: контекст
-    Person(reader, "Читатель каталога", "Ищет продукты и сравнивает отзывы")
-    Person(author, "Автор отзыва", "Оценивает продукты и прикладывает фото")
-    Person(curator, "Ведущий каталога", "Настраивает критерии оценки")
-    System(reviewhub, "ReviewHub", "Каталог продуктов и структурированных отзывов")
-    System_Ext(blob, "Vercel Blob", "Объектное хранилище фотографий")
-    Rel(reader, reviewhub, "Ищет продукты и смотрит оценки", "HTTPS")
-    Rel(author, reviewhub, "Публикует отзывы и загружает фото", "HTTPS")
-    Rel(curator, reviewhub, "Настраивает критерии", "HTTPS")
-    Rel(reviewhub, blob, "Сохраняет и удаляет фотографии", "HTTPS")
-    Rel(reader, blob, "Открывает фото по публичному URL", "HTTPS")
+    title ReviewHub: пользователи и клиент API
+    Person(reader, "Читатель", "Смотрит карточки продуктов и отзывы")
+    Person(author, "Автор", "Оценивает продукт и описывает вкус")
+    Person(curator, "Ведущий каталога", "Ведёт каталог и задаёт шкалы")
+    System_Ext(client, "HTTP-клиент", "Например, curl")
+    System(reviewhub, "ReviewHub", "Хранит каталог и проверяет отзывы")
+    Rel(reader, client, "Запрашивает продукты и отзывы")
+    Rel(author, client, "Передаёт оценку и ответы")
+    Rel(curator, client, "Добавляет категории, продукты и критерии")
+    Rel(client, reviewhub, "Отправляет запросы и получает ответы", "HTTP, JSON")
 ```
 
-Все три роли работают с одним каталогом. Vercel Blob — внешняя система рабочего окружения: ReviewHub хранит ссылку на фото, а браузер загружает изображение напрямую. В локальной разработке файлы может отдавать сам ReviewHub.
+Читатель, автор и ведущий каталога обозначают роли в сценариях. ReviewHub не требует регистрации. Клиент может передать ссылку на фото в `photo_url`. Сервер хранит только ссылку и не загружает файл.
 
 ## Контейнеры (C4, уровень 2)
 
 ```mermaid
 C4Container
-    title ReviewHub: контейнеры в рабочем окружении
-    Person(reader, "Читатель каталога")
-    Person(author, "Автор отзыва")
-    Person(curator, "Ведущий каталога")
+    title ReviewHub: локальный запуск
+    System_Ext(client, "HTTP-клиент", "Например, curl")
     System_Boundary(reviewhub, "ReviewHub") {
-        Container(web, "Веб-клиент", "Vue 3, TypeScript", "Формы, каталог и карточки продуктов")
-        Container(api, "Серверный API", "Node.js, Express, TypeScript", "Проверяет правила каталога, отзывов и критериев")
-        ContainerDb(db, "База каталога", "PostgreSQL", "Категории, продукты, отзывы, критерии и их значения")
+        Container(api, "API", "Python, FastAPI, Uvicorn", "Проверяет запросы, ведёт каталог и принимает отзывы")
+        ContainerDb(db, "База каталога", "SQLite, app.db", "Хранит категории, продукты, критерии, отзывы и ответы")
     }
-    System_Ext(blob, "Vercel Blob", "Объектное хранилище фотографий")
-    Rel(reader, web, "Просматривает каталог")
-    Rel(author, web, "Заполняет форму отзыва")
-    Rel(curator, web, "Настраивает критерии")
-    Rel(web, api, "Читает и изменяет данные, загружает фото", "HTTPS, JSON и multipart")
-    Rel(api, db, "Читает и пишет данные, считает агрегаты", "SQL")
-    Rel(api, blob, "Сохраняет и удаляет фотографии", "HTTPS")
-    Rel(web, blob, "Читает фотографии по публичному URL", "HTTPS")
+    Rel(client, api, "Читает и добавляет данные", "HTTP, JSON")
+    Rel(api, db, "Читает и записывает данные через SQLAlchemy", "SQL")
 ```
 
-Клиент выполняется в браузере, а серверный API принимает запросы и централизованно проверяет бизнес-правила. Репозитории API обращаются к PostgreSQL через Drizzle; сервер передаёт операции с фото адаптеру `StorageProvider`. Общий пакет схем и типов `shared` подключается к клиенту и серверу как библиотека, а не как отдельный контейнер.
+По умолчанию API открывает файл `app.db`. SQLite работает внутри процесса приложения, а на диаграмме файл обозначает отдельное хранилище. [Настройки](../src/app/config.py) читают адрес базы из `DATABASE_URL`. В CI [грейдер](../.github/workflows/grade.yml) проверяет миграции ещё и на PostgreSQL 18.
 
 ## Диаграмма классов предметной области
 
 ```mermaid
 classDiagram
-    direction LR
-    class Category {
-        +int id
-        +string name
-        +acceptsProduct(product) bool
-    }
     class Product {
         +int id
-        +string name
-        +averageRating() Decimal
-        +reviewsCount() int
+        +str name
+        +str category
     }
     class Review {
-        +int id
-        +Decimal price
-        +string taste
-        +int rating
-        +string photoUrl
-        +validateCriteria(applicable) void
+        +int product_id
+        +int price
+        +str taste
+        +int score
+        +tuple answers
+        +str photo_url
+    }
+    class ReviewBuilder {
+        +answer(name, value)
+        +build(price, taste, score, photo_url) Review
     }
     class Criterion {
-        +int id
-        +string name
-        +CriterionType type
-        +bool isRequired
-        +int minValue
-        +int maxValue
-        +appliesTo(category) bool
+        +str name
+        +str category
+        +bool required
+        +applies_to(category) bool
+        +check(value)
+    }
+    class AnswerRule {
+        <<interface>>
+        +check(value)
+    }
+    class NumberScale {
+        +int low
+        +int high
         +accepts(value) bool
+        +check(value)
     }
-    class ReviewCriterionValue {
-        +Decimal valueNumber
-        +string valueText
-        +bool valueBoolean
+    class YesNo {
+        +check(value)
     }
-    Category "1" --> "0..*" Product : содержит
-    Category "0..1" --> "0..*" Criterion : определяет область
-    Product "1" --> "0..*" Review : получает
-    Review "1" *-- "0..*" ReviewCriterionValue : включает
-    ReviewCriterionValue "0..*" --> "1" Criterion : измеряет
+    Product "1" <-- "0..*" Review : относится к
+    ReviewBuilder --> "1" Product : готовит отзыв о продукте
+    ReviewBuilder ..> Review : создаёт
+    ReviewBuilder ..> Criterion : проверяет ответы
+    Criterion --> "1" AnswerRule : применяет правило
+    AnswerRule <|.. NumberScale
+    AnswerRule <|.. YesNo
 ```
 
-Это логическая модель, а не перечень TypeScript-классов: в исходнике поведение реализовано функциями сервисов и запросами репозиториев. Критерий без категории считается глобальным. Значение не существует без отзыва, по одной паре «отзыв — критерий» допускается не более одного значения, и в нём заполнено ровно одно поле согласно типу критерия. Средняя оценка вычисляется по отзывам и отсутствует, если оценивать нечего.
+`ReviewBuilder` выбирает общие вопросы и вопросы категории продукта. `NumberScale` проверяет целое число и границы шкалы, `YesNo` принимает только логические значения. `Review` хранит пары «название критерия, ответ». Связи таблиц показывает [ER-диаграмма](api.md#модель-данных).
 
 ## Диаграмма последовательности: US-06, отзыв о существующем продукте
 
 ```mermaid
 sequenceDiagram
-    actor Author as Автор отзыва
-    participant Web as Веб-клиент
-    participant API as API и обработчик ошибок
-    participant Service as Сервис отзывов
-    participant Repo as Репозитории
-    participant DB as PostgreSQL
-    Author->>Web: Отправляет заполненную форму
-    Web->>API: POST /api/reviews с categoryId и product.id
-    API->>API: Проверяет структуру, цену и общую оценку
-    API->>Service: create с проверенным запросом
-    Service->>Repo: Найти категорию и продукт по ID
-    Repo->>DB: Прочитать категорию и продукт
-    DB-->>Repo: Найденные записи
-    Repo-->>Service: Категория и продукт
-    alt Продукт в другой категории
-        Service-->>API: Ошибка принадлежности продукта
-        API-->>Web: 400 без записи
-        Web-->>Author: Показать причину отказа
-    else Продукт относится к выбранной категории
-        Service->>Repo: Получить глобальные критерии и критерии категории
-        Repo->>DB: Выбрать применимые критерии
-        DB-->>Repo: Список критериев
-        Repo-->>Service: Типы, шкалы и обязательность
-        Service->>Service: Проверить наличие, тип и диапазон значений
-        alt Обязательное значение пропущено или значение недопустимо
+    actor Author as Автор через HTTP-клиент
+    participant API as FastAPI
+    participant Catalog as SqlCatalog
+    participant Service as ReviewService
+    participant Builder as ReviewBuilder
+    participant Store as SqlReviews
+    participant DB as База данных
+    Author->>API: POST /products/{product_id}/reviews
+    API->>Catalog: category(category_id)
+    Catalog->>DB: SELECT категории
+    Catalog-->>API: Категория
+    API->>Service: publish(category, product_id, ...)
+    Service->>Catalog: product(product_id)
+    Catalog->>DB: SELECT продукта и его категории
+    Catalog-->>Service: Product
+    alt Категории не совпадают
+        Service-->>API: DomainError
+        API-->>Author: 422 с причиной отказа
+    else Категории совпадают
+        Service->>Catalog: criteria()
+        Catalog->>DB: SELECT критериев и названий категорий
+        Catalog-->>Service: Критерии
+        Service->>Builder: answer для каждого ответа, затем build
+        alt Автор пропустил обязательный вопрос или вышел за шкалу
+            Builder-->>Service: DomainError
             Service-->>API: Ошибка с названием критерия
-            API-->>Web: 400 без записи
-            Web-->>Author: Показать причину отказа
-        else Все значения допустимы
-            Service->>Repo: Сохранить отзыв, затем значения критериев
-            Repo->>DB: Вставить отзыв, затем строки значений
-            DB-->>Repo: Записи сохранены
-            Repo-->>Service: ID отзыва и подтверждение записи значений
-            Service->>Repo: Прочитать отзыв со значениями
-            Repo->>DB: Выбрать отзыв и значения
-            DB-->>Repo: Сохранённый отзыв со значениями
-            Repo-->>Service: Отзыв со значениями
-            Service-->>API: Созданный отзыв
-            API-->>Web: 201 с данными отзыва
-            Web-->>Author: Показать созданный отзыв
+            API-->>Author: 422 без записи
+        else Все ответы подходят
+            Builder-->>Service: Review
+            Service->>Store: add(review)
+            Store->>DB: INSERT в reviews и review_answers при flush
+            Store-->>Service: Запись прошла без ошибок
+            Service-->>API: Review
+            API->>DB: COMMIT через get_session
+            API-->>Author: 201 с отзывом
         end
     end
 ```
 
-Диаграмма предполагает, что структура запроса корректна и категория с продуктом найдены; загрузка необязательного фото выполняется отдельно. В примере с «Кислотностью» значение 6 проходит проверку шкалы 2–8; пропуск, текст вместо числа и значение 9 останавливают сценарий до вставки. В исходнике отзыв и его значения записываются отдельными операциями; целевая атомарность после отказа записи описана в [NFR-02](requirements.md#нефункциональные-требования).
+Пример предполагает, что категория и продукт существуют. Для шкалы кислотности от 2 до 8 сервис принимает 6 и отклоняет 9. Если база не находит категорию или продукт, API возвращает `404`. Если запись ответов завершается ошибкой, `get_session` откатывает и сам отзыв.
 
 ## Архитектурный стиль
 
-Сервер — модульный монолит: категории, продукты, критерии и отзывы имеют отдельные маршруты, сервисы и репозитории, но развёртываются вместе и используют одну базу. Контроллер отвечает за HTTP и структуру входных данных, сервис — за бизнес-правила, репозиторий — за SQL. Границы модулей проходят в коде, а не по сети; согласованность нескольких записей всё равно требует явной транзакции.
+ReviewHub работает как модульный монолит. Маршруты FastAPI разбирают запросы, домен проверяет правила, сервисы связывают шаги публикации, а репозитории выполняют SQL. Все части используют одну базу и выходят вместе.
 
 ## Решения
 
-- [ADR 0001 — Модульный монолит для серверного API](adr/0001-modular-monolith.md).
-- [ADR 0002 — Реляционная модель с типизированными значениями критериев](adr/0002-typed-criterion-values.md).
+- [ADR 0001. Модульный монолит для серверного API](adr/0001-modular-monolith.md)
+- [ADR 0002. Типизированные ответы на критерии](adr/0002-typed-criterion-values.md)
